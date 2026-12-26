@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>PineSignals</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111214"><meta name="robots" content="noindex,nofollow">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<style>
+html,body{margin:0;height:100%;background:#111214;color:#f4f3f1;font:15px/1.5 -apple-system,"Segoe UI",Roboto,sans-serif}
+form{box-sizing:border-box;min-height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:28px;max-width:360px;margin:0 auto;text-align:center}
+img{width:96px;height:96px;border-radius:50%}h1{margin:0;font-size:24px}
+input[type=password],button{box-sizing:border-box;width:100%;font:inherit;border-radius:30px;padding:14px 18px;border:1px solid rgba(255,255,255,.14);background:#1a1b1e;color:#f4f3f1}
+button{background:#ff5a1f;border:0;font-weight:700}label{display:flex;gap:8px;align-items:center;color:#a5a5aa}#msg{color:#ffb14a;min-height:22px}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
+</style></head><body>
+<form id="f"><img src="icon-192.png" alt="PineSignals logo"><h1>PineSignals</h1>
+<input id="pw" type="password" placeholder="App password" autocomplete="current-password" required>
+<label><input id="keep" type="checkbox"> Keep me unlocked on this phone</label>
+<button>Unlock</button><div id="msg" role="status"></div></form>
+<script>
+const $=i=>document.getElementById(i),raw=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+function store(mode,fn){return new Promise((ok,no)=>{const o=indexedDB.open('ps',1);o.onupgradeneeded=()=>o.result.createObjectStore('k');o.onerror=()=>no(o.error);o.onsuccess=()=>{const tx=o.result.transaction('k',mode),r=fn(tx.objectStore('k'));tx.oncomplete=()=>ok(r.result);tx.onerror=()=>no(tx.error)}})}
+const load=()=>fetch('data.json',{cache:'no-store'}).then(r=>r.json());
+async function open_(key,d){const out=await crypto.subtle.decrypt({name:'AES-GCM',iv:raw(d.iv)},key,raw(d.data));
+ const fr=document.createElement('iframe');fr.title='PineSignals';fr.srcdoc=new TextDecoder().decode(out);document.body.replaceChildren(fr)}
+$('f').onsubmit=async e=>{e.preventDefault();$('msg').textContent='Unlocking…';
+ try{const d=await load(),base=await crypto.subtle.importKey('raw',new TextEncoder().encode($('pw').value),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:raw(d.salt),iterations:d.iterations},base,{name:'AES-GCM',length:256},false,['decrypt']);
+  const keep=$('keep').checked;await open_(key,d);if(keep)await store('readwrite',s=>s.put(key,'key'))}
+ catch(err){$('msg').textContent=err.name==='OperationError'?'Wrong password.':'Could not open. Check your internet.'}};
+(async()=>{try{const key=await store('readonly',s=>s.get('key'));if(key)await open_(key,await load())}catch(e){}})();
+</script></body></html>
